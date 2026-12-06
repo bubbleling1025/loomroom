@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoomRoom｜編織－修補你的家</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #1f2a2e; }
+  body { color: #f5f1ea; font-family: system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  main {
+    height: 100vh; height: 100dvh;
+    overflow-y: auto;
+    scroll-snap-type: y mandatory;
+  }
+  .page {
+    height: 100vh; height: 100dvh;
+    display: flex; align-items: center; justify-content: center;
+    scroll-snap-align: start;
+  }
+  .page img {
+    display: block;
+    max-width: 100vw; max-height: 100vh; max-height: 100dvh;
+    width: auto; height: auto;
+  }
+  #status {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; letter-spacing: 0.1em;
+  }
+  #status a { color: #f5f1ea; }
+</style>
+</head>
+<body>
+<div id="status">載入中…</div>
+<main id="deck"></main>
+<script type="module">
+  import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs";
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+
+  const PDF_URL = "LoomRoom-%E7%B0%A1%E5%A0%B1.pdf";
+  const deck = document.getElementById("deck");
+  const status = document.getElementById("status");
+
+  try {
+    const pdf = await pdfjsLib.getDocument({
+      url: PDF_URL,
+      cMapUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/cmaps/",
+      cMapPacked: true,
+      standardFontDataUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/standard_fonts/",
+    }).promise;
+
+    // 每頁畫成一張圖：寬度依螢幕大小決定，清楚但不吃太多記憶體
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const screenLong = Math.max(screen.width, screen.height, window.innerWidth);
+    const targetWidth = Math.min(screenLong * dpr, 2560);
+
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: targetWidth / base.width });
+
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+
+      const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.9));
+      canvas.width = canvas.height = 0;
+
+      const section = document.createElement("section");
+      section.className = "page";
+      const img = document.createElement("img");
+      img.src = URL.createObjectURL(blob);
+      img.alt = `第 ${n} 頁`;
+      section.appendChild(img);
+      deck.appendChild(section);
+
+      if (n === 1) status.remove();
+      page.cleanup();
+    }
+  } catch (err) {
+    console.error(err);
+    status.innerHTML = `簡報載入失敗，<a href="${PDF_URL}">點這裡直接開啟 PDF</a>`;
+  }
+
+  // 鍵盤翻頁：方向鍵、空白鍵、PageUp/PageDown
+  document.addEventListener("keydown", (e) => {
+    const forward = ["ArrowDown", "ArrowRight", "PageDown", " "].includes(e.key);
+    const back = ["ArrowUp", "ArrowLeft", "PageUp"].includes(e.key);
+    if (!forward && !back) return;
+    e.preventDefault();
+    const h = deck.clientHeight;
+    const current = Math.round(deck.scrollTop / h);
+    deck.scrollTo({ top: (current + (forward ? 1 : -1)) * h, behavior: "smooth" });
+  });
+</script>
+</body>
+</html>
